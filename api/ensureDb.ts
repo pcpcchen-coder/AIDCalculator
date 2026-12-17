@@ -158,6 +158,13 @@ const DDL: string[] = [
     result TEXT NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
+  `CREATE TABLE IF NOT EXISTS sim_runs (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    input MEDIUMTEXT NOT NULL,
+    result MEDIUMTEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`,
 ];
 
 /** 欄位漂移防護：舊部署的 equipment 表可能缺後來新增的欄位 */
@@ -456,7 +463,7 @@ export async function getDbStatus() {
   const counts: Record<string, number | string> = {};
   if (ensureState === "ok") {
     const db = getDb();
-    for (const t of ["vendors", "equipment", "it_configurations", "it_node_types", "parameters", "algorithms", "designs", "layouts", "dsx_designs"]) {
+    for (const t of ["vendors", "equipment", "it_configurations", "it_node_types", "parameters", "algorithms", "designs", "layouts", "dsx_designs", "sim_runs"]) {
       try {
         const r = await db.execute(sql.raw(`SELECT COUNT(*) n FROM \`${t}\``));
         counts[t] = Number((r[0] as unknown as { n: number }[])[0]?.n ?? 0);

@@ -1,0 +1,138 @@
+/**
+ * Sim 預設參數（範例一）＋參數分級表
+ * 分級：public_spec（公開規格）/ assumption（假設）/ design（設計選擇）
+ * 來源對應：OCP SST 公開規格；其餘為工作假設或控制策略設計選擇。
+ */
+import type { GradedParam, SimInput } from "./sim";
+
+const G = <T,>(value: T, grade: GradedParam<T>["grade"], extra?: { unit?: string; note?: string }): GradedParam<T> => ({
+  value,
+  grade,
+  ...extra,
+});
+
+export const DEFAULT_SIM_INPUT: SimInput = {
+  name: "rail-clos-16rack 範例",
+  horizonS: 24 * 3600,
+  dtS: 5,
+  fabric: {
+    gpuServers: 512,
+    gpusPerServer: 8,
+    totalGpus: 4096,
+    racks: 16,
+    leafSwitches: 4,
+    spineSwitches: 4,
+    rails: 4,
+  },
+  sst: {
+    ratedMw: 5,
+    voltageV: 800,
+    eta: 0.98,
+    lightLoadDerate: 0.03,
+    droopPu: 0.04,
+    rideThroughMs: 100,
+  },
+  grid: {
+    mva: 20,
+    rPu: 0.09,
+    xPu: 0.12,
+    vBand: [0.95, 1.05],
+    touPrice: Array.from({ length: 24 }, (_, h) =>
+      h >= 17 && h < 21 ? 0.16 : h >= 8 && h < 17 ? 0.1 : 0.06,
+    ),
+    demandChargePerKw: 12,
+    baseKv: 34.5,
+  },
+  bess: {
+    energyMwh: 4,
+    powerMw: 4,
+    etaRoundtrip: 0.96,
+    socMin: 0.1,
+    socMax: 0.95,
+    rampKwPerS: 500,
+  },
+  cooling: {
+    tauS: 900,
+    cop: 5.5,
+    pumpShare: 0.015,
+  },
+  workload: {
+    gpuPowerW: 1500,
+    totalGpus: 4096,
+    jobs: [],
+    ckptPeriodS: 600,
+    ckptDurationS: 10,
+    ckptSpeedFactor: 0.55,
+    tenantWeights: [3, 2, 1],
+  },
+  tokenModel: {
+    tiers: [
+      { name: "8B", tokensPerGpuS: 3200 },
+      { name: "70B", tokensPerGpuS: 900 },
+      { name: "405B", tokensPerGpuS: 260 },
+    ],
+    speedExponent: 0.85,
+  },
+  scheduler: {
+    policy: "wfq",
+    minSpeed: 0.6,
+    splitPenalty: 0.8,
+    lambda: { token: 1.0, cost: 0.15, voltage: 2.0, unmet: 1.5 },
+    gates: { maxVoltageViolS: 5, minSoc: 0.1, maxUnmetMwh: 0.5 },
+    staggerS: 30,
+  },
+  powerFlow: {
+    method: "ac_newton",
+    baseMva: 20,
+    maxIter: 50,
+    tolerance: 1e-6,
+  },
+  constantPolicy: {
+    pcap: 0.75,
+    bessBiasMw: -0.55,
+    ramp: 0.79,
+  },
+  ppo: {
+    stateDim: 8,
+    actionDim: 3,
+    actionLow: [0.5, -1.0, 0.4],
+    actionHigh: [1.0, 1.0, 1.2],
+    lr: 3e-4,
+    gamma: 0.99,
+    clip: 0.2,
+    epochs: 30,
+    stepsPerEpoch: 2048,
+    hiddenSizes: [64, 64],
+    reward: { token: 1.0, cost: 0.15, voltage: 2.0, soc: 0.3, smooth: 0.05 },
+    trainSeed: 1234,
+    evalSeed: 9876,
+  },
+  paramGrades: {
+    "sst.ratedMw": G(5, "public_spec", {unit: "MW", note: "OCP 公開規格"}),
+    "sst.voltageV": G(800, "public_spec", {unit: "V", note: "OCP 公開規格"}),
+    "sst.eta": G(0.98, "public_spec", {note: "OCP 公開規格 η≥98%"}),
+    "sst.lightLoadDerate": G(0.03, "assumption", {note: "輕載效率跌落假設"}),
+    "sst.droopPu": G(0.04, "assumption", {unit: "pu", note: "droop 假設"}),
+    "sst.rideThroughMs": G(100, "assumption", {unit: "ms", note: "ride-through 假設"}),
+    "grid.mva": G(20, "assumption", {unit: "MVA"}),
+    "grid.rPu": G(0.09, "assumption", {unit: "pu", note: "弱饋線"}),
+    "grid.xPu": G(0.12, "assumption", {unit: "pu"}),
+    "grid.vBand": G(0, "assumption", {note: "0.95–1.05 pu"}),
+    "grid.touPrice": G(0, "assumption", {note: "TOU 電價假設"}),
+    "grid.demandChargePerKw": G(12, "assumption", {unit: "$/kW·mo"}),
+    "bess.energyMwh": G(4, "assumption", {unit: "MWh"}),
+    "bess.powerMw": G(4, "assumption", {unit: "MW"}),
+    "bess.etaRoundtrip": { value: 0.96, grade: "assumption" },
+    "bess.rampKwPerS": G(500, "assumption", {unit: "kW/s"}),
+    "cooling.tauS": G(900, "assumption", {unit: "s"}),
+    "cooling.cop": { value: 5.5, grade: "assumption" },
+    "cooling.pumpShare": { value: 0.015, grade: "assumption" },
+    "workload.gpuPowerW": G(1500, "assumption", {unit: "W/GPU"}),
+    "tokenModel.speedExponent": { value: 0.85, grade: "assumption" },
+    "scheduler.minSpeed": { value: 0.6, grade: "design" },
+    "scheduler.splitPenalty": { value: 0.8, grade: "design" },
+    "constantPolicy.pcap": { value: 0.75, grade: "design" },
+    "constantPolicy.bessBiasMw": G(-0.55, "design", {unit: "MW"}),
+    "constantPolicy.ramp": { value: 0.79, grade: "design" },
+  },
+};

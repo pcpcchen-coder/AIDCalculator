@@ -13,6 +13,7 @@ import {
   ExternalLink,
   Map,
   Zap,
+  Activity,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/i18n';
@@ -22,6 +23,7 @@ import { RELEASE_LABEL, RELEASE_DATE, RELEASE_NOTE } from '@/lib/version';
 const NAV_ITEMS = [
   { to: '/', key: 'nav.dashboard', icon: LayoutDashboard, end: true },
   { to: '/dsx', key: 'nav.dsx', icon: Zap },
+  { to: '/sim', key: 'nav.sim', icon: Activity },
   { to: '/generator', key: 'nav.generator', icon: Cpu },
   { to: '/layout', key: 'nav.layout', icon: Map },
   { to: '/catalog', key: 'nav.catalog', icon: Database },

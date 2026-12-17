@@ -144,3 +144,12 @@ export const dsxDesigns = mysqlTable("dsx_designs", {
   result: text("result").notNull(), // JSON DsxGenerateResult
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+/** Sim 模擬情境（v2.1）：輸入參數與結果 */
+export const simRuns = mysqlTable("sim_runs", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  input: text("input").notNull(), // JSON SimInput（含 topology）
+  result: text("result").notNull(), // JSON SimResult
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});

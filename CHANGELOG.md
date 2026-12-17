@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## v2.1 — 2026-12-17（Sim 模擬：DSX Air 對接＋時序共模擬）
+
+### 新增
+
+- **Sim 模擬（`/sim`）**：供電（SST 800V→電網→BESS）× 冷卻（一階熱）× 工作負載（WFQ＋checkpoint dip）× 電網（TOU/需量/電壓帶）× λ 多目標最佳化的時序共模擬
+  - **DSX Air 對接**：匯入 topology JSON（format/content.nodes/links/oob）→ 自動推導 fabric（GPU/機架/leaf/spine/rail）
+  - **BGP clos 檢查**：驗證 leaf–spine full-mesh（結構）；結果顯示於 KPI
+  - **控制策略**：常數操作點掃描（pcap×bias 網格、硬閘門可行性）＋ PPO 策略（平台內建訓練，state/action 維度對齊）
+  - **AC 潮流**：單匯流排 Thevenin 等效弱饋線（牛頓迭代＋線性外插）
+  - **參數分級標示**：公開規格/假設/設計選擇（26 項）
+  - 結果：KPI 卡、時間序列圖（功率/電壓/SOC/吞吐）、常數 vs PPO 對照、操作點掃描、結論
+- 引擎 `api/engine/sim.ts`、路由 `api/routers/sim.ts`、表 `sim_runs`、文件 `docs/SIM.md`
+
+### 驗證
+
+- 範例一（24h、4096 GPU、20 MVA 弱饋線）：常數 2.21M tok/kWh、PPO unmet=0；動態 PPO 未超越常數最佳版（結論一致）；BGP clos 檢查通過
+
 ## v2.0 — 2026-12-17（NVIDIA DSX 架構改版）
 
 ### 新增
