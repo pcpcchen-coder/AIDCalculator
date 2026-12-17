@@ -65,7 +65,7 @@ export function deriveFabric(input: SimInput): FabricSummary {
   };
 }
 
-// ---------- 工作負載產生（泊松到達 + WFQ） ----------
+// ---------- 工作負載產生（Poisson 到達；報告參數） ----------
 function genJobs(input: SimInput, seed: number): SimJob[] {
   if (input.workload.jobs.length > 0) return input.workload.jobs;
   const rnd = mulberry32(seed);
@@ -73,15 +73,15 @@ function genJobs(input: SimInput, seed: number): SimJob[] {
   const horizon = input.horizonS;
   let t = 0;
   let id = 0;
-  // 平均到達間隔 300s、job 規模分布偏中小型 → 平均利用率目標 ~75%
-  const meanGap = 300;
-  const MAX_JOBS = 300;
+  // 報告：主場景 mean 150s、job 尺寸 {64..2048}、全速 duration U(600,3600)s
+  const meanGap = input.workload.arrivalGapS ?? 150;
+  const MAX_JOBS = Math.ceil(horizon / meanGap) * 2;
+  const SIZES = [64, 128, 256, 512, 1024, 2048];
   while (t < horizon && id < MAX_JOBS) {
     t += -Math.log(1 - rnd()) * meanGap;
-    // 規模分布：64–2048 GPU，以 128–512 為主（對齊 4096 GPU fabric、避免單一大 job 佔滿）
-    const gpus = [64, 128, 128, 256, 256, 512, 512, 1024, 2048][Math.floor(rnd() * 9)];
+    const gpus = SIZES[Math.floor(rnd() * SIZES.length)];
     const tenant = ([3, 2, 1] as const)[Math.floor(rnd() * 3)];
-    const durationS = 300 + Math.floor(rnd() * 1500);
+    const durationS = 600 + Math.floor(rnd() * 3000); // U(600,3600)
     if (gpus <= input.workload.totalGpus) {
       jobs.push({ id: `j${id++}`, gpus, tenant, arrivalS: Math.floor(t), durationS });
     }
@@ -90,26 +90,37 @@ function genJobs(input: SimInput, seed: number): SimJob[] {
 }
 
 /**
- * 排程（功率為貨幣的 WFQ）：
- * 回傳 jobId → 分配的「滿載功率比例」（0–1，即速度）。
- * - 依權重排序，min-share 先給 minSpeed；容量不足者 park（不分配）
- * - 剩餘容量按權重比例加碼
- * - job 滿載功率 = gpus × gpuPowerW（kW）
+ * 排程（嚴格 WFQ 准入＋水位填充）：
+ * - 依 WFQ 權重排序，整 job 准入（min-share gpus×minSpeed 放得下才收）
+ * - 准入者以水位填充分配剩餘容量（權重比例加碼至 minSpeed→1）
+ * - 未准入者 park（不耗電、不產 token），等候下輪
  */
 export function scheduleAt(
   active: SimJob[],
   capGpus: number,
-  _weights: [number, number, number],
+  weights: [number, number, number],
   minSpeed: number,
 ): Map<string, number> {
   const alloc = new Map<string, number>();
   if (active.length === 0 || capGpus <= 0) return alloc;
-  // 全部給 minSpeed，加總若超容量則等比例縮放（嚴格不超 cap）
-  let sumMin = 0;
-  for (const j of active) sumMin += j.gpus * minSpeed;
-  const scale = sumMin > capGpus ? capGpus / sumMin : 1;
-  for (const j of active) {
-    alloc.set(j.id, minSpeed * scale);
+  const weightOf = (j: SimJob) => weights[([3, 2, 1] as const).indexOf(j.tenant)] ?? 1;
+  const sorted = [...active].sort((a, b) => weightOf(b) - weightOf(a) || a.arrivalS - b.arrivalS);
+  let left = capGpus;
+  for (const j of sorted) {
+    const need = j.gpus * minSpeed;
+    if (need <= left) {
+      alloc.set(j.id, minSpeed);
+      left -= need;
+    }
+  }
+  // 水位填充：剩餘容量按權重比例分配
+  if (left > 0) {
+    const admitted = active.filter((j) => alloc.has(j.id));
+    const totalW = admitted.reduce((s, j) => s + weightOf(j), 0);
+    for (const j of admitted) {
+      const extra = (weightOf(j) / totalW) * left;
+      alloc.set(j.id, Math.min(1, (alloc.get(j.id) as number) + extra / j.gpus));
+    }
   }
   return alloc;
 }
@@ -177,6 +188,17 @@ function bessDispatch(
   return p;
 }
 
+// ---------- token 分級吞吐（依 job 規模；報告假設） ----------
+function tokensPerGpuFor(gpus: number, tiers: { name: string; tokensPerGpuS: number; maxGpu: number }[]): number {
+  for (const t of tiers) if (gpus <= t.maxGpu) return t.tokensPerGpuS;
+  return tiers[tiers.length - 1].tokensPerGpuS;
+}
+
+// ---------- GPU 功率模型（報告：P ∝ static + (1−static)·speed） ----------
+function gpuPowerFactor(speed: number, staticShare: number): number {
+  return staticShare + (1 - staticShare) * Math.min(1, Math.max(0, speed));
+}
+
 // ---------- 單步模擬（給定控制策略） ----------
 function simulate(
   input: SimInput,
@@ -214,26 +236,69 @@ function simulate(
   let energyKwh = 0;
   let cost = 0;
   let voltageViolS = 0;
+  let minVoltagePu = Infinity;
   let unmetMwh = 0;
   let peakGridMw = 0;
 
   // job 完成追蹤（progress：以「有效秒數」前進；dip 期間前進變慢）
   const progress = new Map<string, number>(jobs.map((j) => [j.id, 0]));
   const startedAt = new Map<string, number>();
+  // checkpoint 相位（錯峰）：greedy 選與運行中 job dip 窗重疊最少（功率加權）的相位
+  const ckptPhase = new Map<string, number>();
+  const completedAt = new Map<string, number>();
 
-  // token 加權平均（以 70B 為代表層級）
-  const tokPerGpu = input.tokenModel.tiers[1]?.tokensPerGpuS ?? 900;
+  // token 分級吞吐（依 job 規模）
   const exp = input.tokenModel.speedExponent;
+  const staticShare = input.workload.staticPowerShare ?? 0.35;
+  const staggerPolicy = input.workload.staggerPolicy ?? "greedy";
+
+  // 完成/公平追蹤
+  let jobsCompleted = 0;
+  const tenantService = new Map<number, number>([[3, 0], [2, 0], [1, 0]]); // GPU·s 服務量
+  let sumSlowdown = 0;
+  // UV 保護
+  let uv1Alarms = 0;
+  let uv2Trips = 0;
+  let uv1Timer = 0;
+  let uv2Timer = 0;
+  // 10s 窗 PCC ramp
+  const gridSeries: number[] = [];
 
   const jobIdxPtr = { i: 0 };
   const running = new Set<string>();
   for (let k = 0; k < steps; k++) {
     const t = k * dt;
-    // 到達（錯峰：arrival 後 stagger 才真正啟動）
+    // 到達（錯峰：arrival 後 stagger 才真正啟動；greedy 指派 checkpoint 相位）
     while (jobIdxPtr.i < jobs.length && jobs[jobIdxPtr.i].arrivalS <= t) {
       const j = jobs[jobIdxPtr.i];
       startedAt.set(j.id, t + stagger);
       running.add(j.id);
+      // checkpoint 相位指派
+      if (staggerPolicy === "random") {
+        ckptPhase.set(j.id, Math.floor(mulberry32(j.arrivalS + j.gpus)() * ckpt.period));
+      } else if (staggerPolicy === "greedy") {
+        // 選與運行中 job dip 窗功率加權重疊最少的相位
+        let bestPhase = 0;
+        let bestOverlap = Infinity;
+        for (let cand = 0; cand < ckpt.period; cand += ckpt.dur) {
+          let overlap = 0;
+          for (const [oid, op] of ckptPhase) {
+            const oj = jobs.find((x) => x.id === oid)!;
+            if ((progress.get(oid) as number) >= oj.durationS) continue;
+            // 兩相位差（週期最小距離）
+            const d = Math.abs(cand - op) % ckpt.period;
+            const dist = Math.min(d, ckpt.period - d);
+            if (dist < ckpt.dur) overlap += oj.gpus;
+          }
+          if (overlap < bestOverlap) {
+            bestOverlap = overlap;
+            bestPhase = cand;
+          }
+        }
+        ckptPhase.set(j.id, bestPhase);
+      } else {
+        ckptPhase.set(j.id, 0);
+      }
       jobIdxPtr.i++;
     }
     // active = running 中尚未完成者
@@ -267,35 +332,58 @@ function simulate(
       ramp = a.ramp;
     }
 
-    // 排程：pcap → 可用 IT 功率上限（扣除冷卻與 SST 效率損耗後），再換算 GPU 上限
-    const sstCapMw = input.sst.ratedMw;
+    // 排程：以可用 IT 功率為容量（水位填充），job 滿載功率 = gpus × gpuPowerW
+    const sstCount = input.sst.count ?? 1;
+    const sstCapMw = Math.max(1, (sstCount - 1) * input.sst.ratedMw);
     const capMw = pcap * sstCapMw;
     const coolFrac = (1 / input.cooling.cop) * (1 + input.cooling.pumpShare);
     const etaNow = input.sst.eta;
-    // 可用 IT MW：pcap 供電預算扣除冷卻與 SST 損耗（留 5% 餘裕）
     const availItMw = capMw / (1 / etaNow + coolFrac);
-    const capGpusNow = Math.min(capGpus, (availItMw * 0.95 * 1000) / gpuKw);
+    // 排程容量：以需量目標為上限（BESS 削峰補足尖峰），讓 grid 維持在安全電壓
+    const demandTarget = 0.75 * capMw;
+    const schedCapItMw = demandTarget / (1 / etaNow + coolFrac);
+    const capGpusNow = Math.min(capGpus, (schedCapItMw * 0.95 * 1000) / gpuKw);
     const alloc = scheduleAt(active, capGpusNow, weights, minSpeed);
 
     // IT 負載與 token
     let itMw = 0;
     let tokS = 0;
     let avgSpeed = 0;
-    const inCkpt = t % ckpt.period < ckpt.dur;
     for (const j of active) {
       const admitted = alloc.has(j.id);
       let speed = alloc.get(j.id) ?? 0;
-      if (inCkpt) speed *= ckpt.factor;
-      // admitted：底載 0.05 + 動態（speed≈1 → 滿載）；parked：不耗電、不產 token
+      // checkpoint dip：依 job 相位判定，dip 期間功率與進度同步乘 dip_factor
+      const phase = ckptPhase.get(j.id) ?? 0;
+      const inDip = ((t - phase) % ckpt.period + ckpt.period) % ckpt.period < ckpt.dur;
+      if (inDip) speed *= ckpt.factor;
+      // GPU 功率模型：P ∝ static + (1−static)·speed
       const physSpeed = admitted ? Math.min(1, speed) : 0;
-      itMw += (j.gpus * gpuKw * (0.05 + 0.95 * physSpeed)) / 1000;
-      tokS += admitted ? j.gpus * tokPerGpu * Math.pow(Math.max(speed, 1e-3), exp) : 0;
-      if (admitted) avgSpeed += speed;
+      itMw += (j.gpus * gpuKw * gpuPowerFactor(physSpeed, staticShare)) / 1000;
+      // token 分級吞吐 × speed^0.85 ×（dip 因子已含於 speed）
+      tokS += admitted
+        ? j.gpus * tokensPerGpuFor(j.gpus, input.tokenModel.tiers) * Math.pow(Math.max(speed, 1e-3), exp)
+        : 0;
+      if (admitted) {
+        avgSpeed += speed;
+        tenantService.set(j.tenant, (tenantService.get(j.tenant) ?? 0) + j.gpus * dt * speed);
+      }
       progress.set(j.id, (progress.get(j.id) as number) + dt * speed);
-      if ((progress.get(j.id) as number) >= j.durationS) running.delete(j.id);
+      if ((progress.get(j.id) as number) >= j.durationS && running.has(j.id)) {
+        running.delete(j.id);
+        jobsCompleted++;
+        completedAt.set(j.id, t);
+        const fullSpeedTime = j.durationS; // 全速所需秒數（進度制）
+        sumSlowdown += (t - (startedAt.get(j.id) as number)) / fullSpeedTime;
+      }
     }
     const admittedCount = [...alloc.keys()].length;
     if (admittedCount > 0) avgSpeed /= admittedCount;
+    // 硬上限：EMS power cap 硬截斷——IT 功率超過可用供電時等比例壓低所有 job 速度
+    if (itMw > availItMw) {
+      const speedScale = availItMw / itMw;
+      itMw = availItMw;
+      tokS *= speedScale;
+    }
 
     // GPU/液冷負載平滑（一階低通，時間常數 ~30 s）：避免階梯式功率跳變造成不切實際的瞬時壓降
     const tauLoad = 30;
@@ -308,19 +396,19 @@ function simulate(
     supplyC += ((targetSupply - supplyC) * dt) / input.cooling.tauS;
     const coolMw = (heatKw / 1000 / input.cooling.cop) * (1 + input.cooling.pumpShare);
 
-    // 供電：SST 效率（含輕載跌落）
+    // 供電：SST 效率（含輕載跌落；loadFrac 以可用 SST 容量為基準）
     const loadFrac = itMwPhys / sstCapMw;
     const eta = input.sst.eta - (loadFrac < 0.2 ? input.sst.lightLoadDerate : 0);
     const demandMw = itMwPhys / eta + coolMw;
 
-    // BESS 控制：
-    //  - 削峰：demand 超過 cap 時放電補足（BESS 本質是尖峰緩衝）
-    //  - bias 為負時：平時維持備轉，僅在尖峰時段（demand ≥ 0.9·cap）額外放電 −bias
-    //  - bias 為正時：離峰（demand < 0.7·cap）充電，避免加劇尖峰
-    const shave = Math.max(0, demandMw - capMw);
+    // BESS 控制（對齊報告 const-optimal 機制）：
+    //  - 削峰：demand 超過「目標需量」即放電（bess_cap 持續可用，靠充電 bias 維持 SOC 緩衝）
+    //  - 充電 bias（負值）：平時多充電留緩衝（SOC 維持高檔），尖峰才能持續放電
+    //  - 放電 bias（正值）：離峰充電
+    const shave = Math.max(0, demandMw - demandTarget);
     let targetBessMw = shave;
-    if (biasMw < 0 && demandMw >= 0.9 * capMw) targetBessMw = Math.min(input.bess.powerMw, shave + -biasMw);
-    else if (biasMw > 0 && demandMw < 0.7 * capMw) targetBessMw = -Math.min(biasMw, capMw - demandMw);
+    if (biasMw < 0 && shave === 0 && bessSt.soc < 0.85) targetBessMw = -Math.min(-biasMw, capMw - demandMw);
+    else if (biasMw > 0 && demandMw < capMw) targetBessMw = -Math.min(biasMw, capMw - demandMw);
     // 自動回充：離峰且 SOC 偏低時充電，維持 BESS 循環
     if (targetBessMw === 0 && demandMw < 0.7 * capMw && bessSt.soc < 0.55) {
       targetBessMw = -Math.min(input.bess.powerMw * 0.5, capMw - demandMw);
@@ -328,15 +416,29 @@ function simulate(
     void ramp; // ramp 之物理限制由 bessDispatch 內 rampKwPerS 實現
     const bessMw = bessDispatch(targetBessMw, bessSt, input.bess, dt);
 
-    // 電網：gridCap = min(SST cap, 20 MVA)；BESS 削峰後仍超出者計為不滿足
-    const gridCapMw = Math.min(capMw, input.grid.mva * 0.95);
+    // 電網：gridCap = 需量目標（BESS 削峰後仍超出者計為不滿足；BESS 放電已於上方扣除）
+    const gridCapMw = Math.min(demandTarget, input.grid.mva * 0.95);
     const bessDischarge = Math.max(0, bessMw);
     const gridMw = Math.max(0, Math.min(demandMw - bessDischarge, gridCapMw));
     peakGridMw = Math.max(peakGridMw, gridMw);
-    // 電壓：實際電網承載功率（含 BESS 充電回流）決定母線電壓
-    const gridForVoltage = Math.max(0, demandMw - bessMw);
-    const vPu = solveBusVoltagePu(gridForVoltage, input.grid, input.powerFlow.baseMva);
-    if (vPu < input.grid.vBand[0] || vPu > input.grid.vBand[1]) voltageViolS += dt;
+    // 電壓：以「被 gridCap 截斷後的實際電網功率」決定母線電壓（EMS cap 已箝制抽電）
+    const vPu = solveBusVoltagePu(gridMw, input.grid, input.powerFlow.baseMva);
+    minVoltagePu = Math.min(minVoltagePu, vPu);
+    // 電壓越限：低於 UV2 跳脫門檻（0.90 pu）才計入（對齊報告定義）
+    if (vPu < 0.9) voltageViolS += dt;
+
+    // UV 保護（兩段，計時解析度 = dt）
+    if (vPu < 0.95) {
+      uv1Timer += dt;
+      if (uv1Timer >= 5) uv1Alarms++;
+    } else uv1Timer = 0;
+    if (vPu < 0.9) {
+      uv2Timer += dt;
+      if (uv2Timer >= 1) {
+        uv2Trips++;
+        uv2Timer = 0; // 可重複跳
+      }
+    } else uv2Timer = 0;
 
     // 不滿足能量：需求超過（gridCap + BESS 實際放電）
     const served = Math.min(demandMw, gridCapMw + bessDischarge);
@@ -348,6 +450,7 @@ function simulate(
     cost += ((gridMw * dt) / 3600) * input.grid.touPrice[hour] * 1000;
     totalTokens += tokS * dt;
 
+    gridSeries.push(gridMw);
     // 記錄（降採樣：每 60 步一點，控制序列長度）
     if (k % 60 === 0 || k === steps - 1) {
       s.tS.push(t);
@@ -363,6 +466,26 @@ function simulate(
     }
   }
 
+  // 10s 窗 PCC ramp p99（MW/min）
+  const win = Math.max(1, Math.round(10 / dt));
+  const ramps: number[] = [];
+  for (let i = win; i < gridSeries.length; i++) {
+    ramps.push(Math.abs(gridSeries[i] - gridSeries[i - win]) * (60 / 10));
+  }
+  ramps.sort((a, b) => a - b);
+  const ramp10P99 = ramps.length > 0 ? round2(ramps[Math.floor(ramps.length * 0.99)]) : 0;
+
+  // Jain 公平性（租戶正規化服務量；權重 3:2:1）
+  const services = [3, 2, 1].map((w) => (tenantService.get(w as 3 | 2 | 1) ?? 0) / w);
+  const sMean = services.reduce((a, b) => a + b, 0) / 3;
+  const jainIndex =
+    sMean > 0
+      ? round3(
+          Math.pow(services.reduce((a, b) => a + b, 0), 2) /
+            (3 * services.reduce((a, b) => a + b * b, 0)),
+        )
+      : 1;
+
   // avgPue：平均總用電 / 平均 IT 負載
   const avgIt = s.itLoadMw.reduce((a, b) => a + b, 0) / s.itLoadMw.length;
   const avgGrid = s.gridImportMw.reduce((a, b) => a + b, 0) / s.gridImportMw.length;
@@ -372,9 +495,17 @@ function simulate(
     tokPerKwh: energyKwh > 0 ? Math.round(totalTokens / energyKwh) : 0,
     electricityCost: round2(cost),
     voltageViolS,
+    minVoltagePu: round3(minVoltagePu),
     unmetMwh: round3(unmetMwh),
     peakGridMw: round3(peakGridMw),
     avgPue: avgIt > 0 ? round3(avgGrid / avgIt) : 0,
+    jobsCompleted,
+    jainIndex,
+    slowdown: jobsCompleted > 0 ? round2(sumSlowdown / jobsCompleted) : 0,
+    kwhPerJob: jobsCompleted > 0 ? round1(energyKwh / jobsCompleted) : 0,
+    ramp10P99,
+    uv1Alarms,
+    uv2Trips,
     bgpConverged: null,
     bgpViolations: [],
   };
@@ -438,12 +569,15 @@ export class PpoController {
     const lam = input.scheduler.lambda;
     const evalWith = (w: Float32Array) => {
       const c = new PpoController(cfg, w);
-      const r = simulate(input, fabric, jobs, { kind: "ppo", controller: c });
+      // 訓練用前 2h（held-out 評估仍為完整 horizon）
+      const trainInput = { ...input, horizonS: Math.min(input.horizonS, 7200) };
+      const trainJobs = jobs.filter((j) => j.arrivalS < trainInput.horizonS);
+      const r = simulate(trainInput, fabric, trainJobs, { kind: "ppo", controller: c });
       const k = r.kpis;
       return lam.token * (k.tokPerKwh / 1e6) - lam.cost * k.electricityCost - lam.voltage * k.voltageViolS - lam.unmet * k.unmetMwh;
     };
-    // 迭代：高斯擾動爬山（上限 60 次，控制耗時）
-    const maxIter = Math.min(60, input.ppo.epochs * 2);
+    // 迭代：高斯擾動爬山（上限 24 次，控制耗時；PPO 為內建推論型近似）
+    const maxIter = Math.min(24, input.ppo.epochs);
     for (let it = 0; it < maxIter; it++) {
       const w = Float32Array.from(bestW, (v) => v + (rnd() * 2 - 1) * 0.3);
       const sc = evalWith(w);

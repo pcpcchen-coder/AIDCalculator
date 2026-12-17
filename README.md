@@ -1,4 +1,4 @@
-# AIDCalculator — NVIDIA DSX AI Factory 配置產生平台（v2.1）
+# AIDCalculator — NVIDIA DSX AI Factory 配置產生平台（v2.2）
 
 以 **NVIDIA DSX 架構**為主軸的 AI 工廠（AI Factory）配置產生平台。輸入規模目標（GPU 數／IT MW／POD 數），即產生符合 DSX 要求的完整配置：NVL72 IT 平台、MaxLPS 動態功率、800 VDC 供電鏈、閉環液冷＋乾冷卻器（近零水耗）、DSX POD 模組化部署、DSX Flex 電網互動（BESS＋可削減負載），並輸出 **12 項 DSX 合規檢查清單**。
 
@@ -23,7 +23,7 @@ v2 保留 v1 的 **DCGen 傳統模式**（arXiv:2604.09616 式 1–19）作為�
 |---|---|---|
 | 總覽 | `/` | 平台簡介、型錄統計、DSX v2 入口 |
 | **DSX 產生器（v2）** | `/dsx` | DSX 表單 → KPI 卡（設施 MW/PUE/WUE/tokens-per-MW/節水量/BESS/銅節省）、IT 配置、供電鏈級聯圖、冷卻 BOM（DSX Ready 標記）、Flex 模擬、12 項合規清單；情境儲存/載入/刪除、JSON 匯出 |
-| **Sim 模擬（v2.1）** | `/sim` | 時序共模擬：供電（SST 800V→電網→BESS）× 冷卻 × 工作負載（WFQ＋checkpoint dip）× 電網（TOU/需量/電壓帶）× λ 最佳化；匯入 DSX Air topology、BGP clos 檢查、常數操作點掃描、PPO 策略；KPI、時間序列圖、結論 |
+| **Sim 模擬（v2.2）** | `/sim` | 時序共模擬：供電（SST 800V→電網→BESS）× 冷卻 × 工作負載（WFQ＋checkpoint dip 錯峰）× 電網（TOU/需量/弱饋線）× λ 最佳化；匯入 DSX Air topology、BGP clos 檢查、**const-optimal 三件套**操作點、UV 保護、Jain/slowdown/ramp10 KPI；結論對齊協同模擬報告（動態 RL 未超越常數版） |
 | 配置產生器（傳統模式） | `/generator` | DCGen 式 1–19：IT＋冷卻＋配電 BOM、情境比較、JSON/CSV 匯出 |
 | 資料庫管理 | `/catalog` | 設備型錄 CRUD（137+ 筆，含 DSX Ready 設備）、台達焦點、來源外鏈 |
 | 參數管理 | `/parameters` | 全域參數行內調整（含 10 個 `dsx_*` 參數）、稽核紀錄 |

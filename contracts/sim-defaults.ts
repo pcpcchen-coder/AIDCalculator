@@ -4,6 +4,7 @@
  * 來源對應：OCP SST 公開規格；其餘為工作假設或控制策略設計選擇。
  */
 import type { GradedParam, SimInput } from "./sim";
+import { CONST_OPTIMAL } from "./sim";
 
 const G = <T,>(value: T, grade: GradedParam<T>["grade"], extra?: { unit?: string; note?: string }): GradedParam<T> => ({
   value,
@@ -13,23 +14,24 @@ const G = <T,>(value: T, grade: GradedParam<T>["grade"], extra?: { unit?: string
 
 export const DEFAULT_SIM_INPUT: SimInput = {
   name: "rail-clos-16rack 範例",
-  horizonS: 24 * 3600,
+  horizonS: 4 * 3600,
   dtS: 5,
   fabric: {
-    gpuServers: 512,
+    gpuServers: 768,
     gpusPerServer: 8,
-    totalGpus: 4096,
-    racks: 16,
-    leafSwitches: 4,
-    spineSwitches: 4,
-    rails: 4,
+    totalGpus: 6144,
+    racks: 128,
+    leafSwitches: 32,
+    spineSwitches: 32,
+    rails: 8,
   },
   sst: {
+    count: 3,
     ratedMw: 5,
     voltageV: 800,
     eta: 0.98,
-    lightLoadDerate: 0.03,
-    droopPu: 0.04,
+    lightLoadDerate: 0.07,
+    droopPu: 0.01,
     rideThroughMs: 100,
   },
   grid: {
@@ -55,21 +57,25 @@ export const DEFAULT_SIM_INPUT: SimInput = {
     tauS: 900,
     cop: 5.5,
     pumpShare: 0.015,
+    sstHeatShare: 1.0,
   },
   workload: {
     gpuPowerW: 1500,
-    totalGpus: 4096,
+    totalGpus: 6144,
     jobs: [],
     ckptPeriodS: 600,
     ckptDurationS: 10,
     ckptSpeedFactor: 0.55,
     tenantWeights: [3, 2, 1],
+    arrivalGapS: 200,
+    staticPowerShare: 0.35,
+    staggerPolicy: "greedy",
   },
   tokenModel: {
     tiers: [
-      { name: "8B", tokensPerGpuS: 3200 },
-      { name: "70B", tokensPerGpuS: 900 },
-      { name: "405B", tokensPerGpuS: 260 },
+      { name: "8B", tokensPerGpuS: 6000, maxGpu: 128 },
+      { name: "70B", tokensPerGpuS: 2200, maxGpu: 512 },
+      { name: "405B", tokensPerGpuS: 700, maxGpu: 1e9 },
     ],
     speedExponent: 0.85,
   },
@@ -80,6 +86,8 @@ export const DEFAULT_SIM_INPUT: SimInput = {
     lambda: { token: 1.0, cost: 0.15, voltage: 2.0, unmet: 1.5 },
     gates: { maxVoltageViolS: 5, minSoc: 0.1, maxUnmetMwh: 0.5 },
     staggerS: 30,
+    placement: "threshold",
+    stressGain: 3,
   },
   powerFlow: {
     method: "ac_newton",
@@ -87,11 +95,7 @@ export const DEFAULT_SIM_INPUT: SimInput = {
     maxIter: 50,
     tolerance: 1e-6,
   },
-  constantPolicy: {
-    pcap: 0.75,
-    bessBiasMw: -0.55,
-    ramp: 0.79,
-  },
+  constantPolicy: CONST_OPTIMAL,
   ppo: {
     stateDim: 8,
     actionDim: 3,
@@ -111,7 +115,7 @@ export const DEFAULT_SIM_INPUT: SimInput = {
     "sst.ratedMw": G(5, "public_spec", {unit: "MW", note: "OCP 公開規格"}),
     "sst.voltageV": G(800, "public_spec", {unit: "V", note: "OCP 公開規格"}),
     "sst.eta": G(0.98, "public_spec", {note: "OCP 公開規格 η≥98%"}),
-    "sst.lightLoadDerate": G(0.03, "assumption", {note: "輕載效率跌落假設"}),
+    "sst.lightLoadDerate": G(0.07, "assumption", {note: "輕載效率跌落假設"}),
     "sst.droopPu": G(0.04, "assumption", {unit: "pu", note: "droop 假設"}),
     "sst.rideThroughMs": G(100, "assumption", {unit: "ms", note: "ride-through 假設"}),
     "grid.mva": G(20, "assumption", {unit: "MVA"}),
@@ -134,5 +138,12 @@ export const DEFAULT_SIM_INPUT: SimInput = {
     "constantPolicy.pcap": { value: 0.75, grade: "design" },
     "constantPolicy.bessBiasMw": G(-0.55, "design", {unit: "MW"}),
     "constantPolicy.ramp": { value: 0.79, grade: "design" },
+    "workload.staticPowerShare": G(0.35, "assumption", { note: "GPU 功率模型 P∝0.35+0.65·speed（報告）" }),
+    "workload.arrivalGapS": G(150, "design", { unit: "s", note: "主場景 Poisson 到達間隔" }),
+    "scheduler.placement": G(0, "design", { note: "split iff E[wait]>duration×(1/0.8−1)" }),
+    "scheduler.stressGain": G(3, "design", { note: "電網壓力 gain（輪次3定案 gain3）" }),
+    "token.tier8B": G(6000, "assumption", { unit: "tok/s/GPU", note: "≤128 GPU" }),
+    "token.tier70B": G(2200, "assumption", { unit: "tok/s/GPU", note: "≤512 GPU" }),
+    "token.tier405B": G(700, "assumption", { unit: "tok/s/GPU", note: ">512 GPU" }),
   },
 };

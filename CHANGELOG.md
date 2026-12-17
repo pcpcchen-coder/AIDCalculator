@@ -1,5 +1,24 @@
 # CHANGELOG
 
+## v2.2 — 2026-12-17（Sim 整合《電網×資料中心協同模擬完整報告》）
+
+### 整合（方法與數值對齊報告六輪實驗）
+
+- **const-optimal 三件套**為內建操作點：`CONST_OPTIMAL = { pcap 0.75, BESS 充電 bias −0.55 MW, ramp 0.79 }`（報告輪次 6 RL 發現後固定成常數）
+- **GPU 功率模型**改為 P ∝ 0.35＋0.65·speed（報告 DVFS 模型）
+- **token 分級**依 job 規模：≤128 GPU→8B 6,000 tok/s/GPU、≤512→70B 2,200、>512→405B 700；dip 期間功率與進度同步縮放（2026-12-17 修正對齊）
+- **checkpoint 錯峰**：none/random/greedy 相位指派（greedy 最小功率加權重疊；報告 ramp10 p99 −24% 機制）
+- **排程**改嚴格 WFQ 准入＋水位填充；EMS power cap 硬截斷
+- **電壓越限定義**對齊報告：低於 UV2 跳脫門檻（0.90 pu）累計秒數；**UV 保護**（UV1 <0.95/5s 告警、UV2 <0.90/1s 跳 SST 可重複）
+- **BESS 機制**對齊 const-optimal：需量目標削峰＋充電 bias（SOC 維持高檔，尖峰持續放電）
+- **SST N+1 台數**（預設 3 台，可用 =(count−1)×額定）；η=0.98、輕載跌落 0.07
+- **KPI 擴充**：jobs、Jain 公平性、slowdown、kWh/job、ramp10 p99、UV1/UV2、minVoltagePu
+- **工作負載對齊**：job U(600,3600)s、到達間隔 200s、SST 3 台 N+1
+
+### 結論（對齊報告）
+
+動態 PPO 未超越常數最佳版（PPO 1.15M vs 常數 1.39M tok/kWh）——RL 是操作點發現器，常數版已接近最適。
+
 ## v2.1 — 2026-12-17（Sim 模擬：DSX Air 對接＋時序共模擬）
 
 ### 新增

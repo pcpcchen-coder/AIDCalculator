@@ -97,24 +97,30 @@ export default function SimResults({ result, isLoading }: { result: SimResult | 
 
   const cmpRows: { label: string; fmt: (x: number) => string; get: (kk: typeof k) => number }[] = [
     { label: t('sim.kpi.tok'), fmt: (x) => `${(x / 1e6).toFixed(2)}M`, get: (x) => x.tokPerKwh },
+    { label: t('sim.kpi.jobs'), fmt: (x) => `${x}`, get: (x) => x.jobsCompleted },
+    { label: t('sim.kpi.jain'), fmt: (x) => x.toFixed(3), get: (x) => x.jainIndex },
+    { label: t('sim.kpi.slowdown'), fmt: (x) => x.toFixed(2), get: (x) => x.slowdown },
     { label: t('sim.kpi.viol'), fmt: (x) => `${x} s`, get: (x) => x.voltageViolS },
-    { label: t('sim.kpi.unmet'), fmt: (x) => `${x} MWh`, get: (x) => x.unmetMwh },
+    { label: t('sim.kpi.minV'), fmt: (x) => `${x.toFixed(3)} pu`, get: (x) => x.minVoltagePu },
     { label: t('sim.kpi.peak'), fmt: (x) => `${x} MW`, get: (x) => x.peakGridMw },
+    { label: t('sim.kpi.kwhJob'), fmt: (x) => `${x}`, get: (x) => x.kwhPerJob },
+    { label: t('sim.kpi.ramp10'), fmt: (x) => `${x}`, get: (x) => x.ramp10P99 },
+    { label: t('sim.kpi.uv1'), fmt: (x) => `${x}`, get: (x) => x.uv1Alarms },
+    { label: t('sim.kpi.uv2'), fmt: (x) => `${x}`, get: (x) => x.uv2Trips },
     { label: t('sim.kpi.cost'), fmt: (x) => `$${x.toLocaleString()}`, get: (x) => x.electricityCost },
-    { label: t('sim.kpi.pue'), fmt: (x) => x.toFixed(2), get: (x) => x.avgPue },
   ];
 
   return (
     <div className="flex flex-col gap-5">
-      {/* KPI */}
+      {/* KPI（const-optimal 主指標） */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Kpi label={t('sim.kpi.tok')} value={(k.tokPerKwh / 1e6).toFixed(2)} unit="M" />
-        <Kpi label={t('sim.kpi.energy')} value={k.energyKwh.toLocaleString()} unit="kWh" />
-        <Kpi label={t('sim.kpi.cost')} value={`$${k.electricityCost.toLocaleString()}`} />
+        <Kpi label={t('sim.kpi.jobs')} value={String(k.jobsCompleted)} />
         <Kpi label={t('sim.kpi.viol')} value={String(k.voltageViolS)} unit="s" />
-        <Kpi label={t('sim.kpi.unmet')} value={String(k.unmetMwh)} unit="MWh" />
+        <Kpi label={t('sim.kpi.minV')} value={k.minVoltagePu.toFixed(3)} unit="pu" />
         <Kpi label={t('sim.kpi.peak')} value={String(k.peakGridMw)} unit="MW" />
-        <Kpi label={t('sim.kpi.pue')} value={k.avgPue.toFixed(2)} />
+        <Kpi label={t('sim.kpi.jain')} value={k.jainIndex.toFixed(3)} />
+        <Kpi label={t('sim.kpi.slowdown')} value={k.slowdown.toFixed(2)} />
         <Kpi label={t('sim.kpi.tokens')} value={(k.totalTokens / 1e9).toFixed(1)} unit="B" />
       </div>
 
