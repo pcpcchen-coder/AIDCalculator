@@ -3,6 +3,7 @@ export default {
   "docs.nav.toc": "Contents",
   "docs.nav.aria": "Section navigation",
   "docs.nav.overview": "Model overview",
+  "docs.nav.dsx": "NVIDIA DSX (v2)",
   "docs.nav.dcTypes": "Four data center types",
   "docs.nav.cooling": "Cooling chain",
   "docs.nav.power": "Power chain",

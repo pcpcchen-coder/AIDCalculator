@@ -29,6 +29,9 @@ import diagramsZhTW from "./diagrams/zh-TW";
 import studio3dEn from "./studio3d/en";
 import studio3dZhCN from "./studio3d/zh-CN";
 import studio3dZhTW from "./studio3d/zh-TW";
+import dsxEn from "./dsx/en";
+import dsxZhCN from "./dsx/zh-CN";
+import dsxZhTW from "./dsx/zh-TW";
 
 export type Lang = "en" | "zh-CN" | "zh-TW";
 
@@ -49,6 +52,7 @@ export const dictionaries: Record<Lang, Record<string, string>> = {
     ...studioEn,
     ...diagramsEn,
     ...studio3dEn,
+    ...dsxEn,
   },
   "zh-CN": {
     ...coreZhCN,
@@ -60,6 +64,7 @@ export const dictionaries: Record<Lang, Record<string, string>> = {
     ...studioZhCN,
     ...diagramsZhCN,
     ...studio3dZhCN,
+    ...dsxZhCN,
   },
   "zh-TW": {
     ...coreZhTW,
@@ -71,5 +76,6 @@ export const dictionaries: Record<Lang, Record<string, string>> = {
     ...studioZhTW,
     ...diagramsZhTW,
     ...studio3dZhTW,
+    ...dsxZhTW,
   },
 };

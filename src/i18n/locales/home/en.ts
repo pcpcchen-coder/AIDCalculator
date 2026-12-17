@@ -110,4 +110,9 @@ export default {
   "home.workflow.step3.title": "Get the BOM",
   "home.workflow.step3.desc":
     "Space and power metric cards plus cooling and power-distribution equipment lists — save, compare, and export",
+
+  "home.capabilities.dsx.title": "DSX AI Factory Generator (v2)",
+  "home.capabilities.dsx.desc":
+    "Size an AI factory on the NVIDIA DSX architecture: NVL72 platforms, MaxLPS dynamic power, 800 VDC, closed-loop dry cooling, DSX POD and Flex grid interaction, with a compliance checklist.",
+  "home.capabilities.dsx.link": "Open the DSX generator",
 } satisfies Record<string, string>;

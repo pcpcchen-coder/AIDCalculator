@@ -1,5 +1,7 @@
 # 部署說明
 
+> v2.0（2026-12-17）：NVIDIA DSX 架構改版。資料庫變更（`equipment.dsx_ready` 欄位、`dsx_designs` 表、DSX 種子）皆由 ensureDb 自動完成，既有部署重啟即升級，無需手動 migration。
+
 ## 環境變數（.env）
 
 ```bash

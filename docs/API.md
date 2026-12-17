@@ -2,6 +2,21 @@
 
 Base path：`/api/trpc`（superjson 序列化）。全部 public procedure（本版本未啟用登入）。前端以 `trpc`（`@/providers/trpc`）呼叫；輸入皆經 zod 驗證。
 
+## dsx（v2 · NVIDIA DSX AI Factory）
+
+| Procedure | 型別 | 輸入 | 說明 |
+|---|---|---|---|
+| `dsx.platforms` | query | — | DSX IT 平台定義（GB300 NVL72／Vera Rubin NVL72） |
+| `dsx.run` | mutation | dsxGenerateInput | 產生 DSX 配置：IT／冷卻／供電鏈／Flex／KPI／12 項合規清單 |
+| `dsx.saveDesign` | mutation | `{ name, result }` | 儲存 DSX 情境（dsx_designs 表） |
+| `dsx.listDesigns` | query | — | 最近 50 筆 DSX 情境 |
+| `dsx.deleteDesign` | mutation | `{ id }` | 刪除情境 |
+| `dsx.readyEquipment` | query | — | DSX Ready 合格設備清單 |
+
+dsxGenerateInput：`{ platform: gb300_nvl72|vr_nvl72, scale: {target: gpu_count, gpus} | {target: it_power_mw, powerMw} | {target: pods, pods}, powerMode: max_q|max_p, maxlpsHeadroom: 0–0.4, deployment: stick_built|hybrid|dsx_pod, powerArch: legacy_415vac|hvdc_800vdc, ambientC, safetyMargin: 0–0.5, redundancy: { cdus, dryCoolers, powerChain }, flex: { bessMinutes: 0–240, shedRatio: 0–0.5, gridEventHours: 0.25–24, gridEventDepth: 0–0.5 } }`
+
+回傳 `DsxGenerateResult`（型別定義見 `contracts/dsx.ts`；公式與判定門檻見 [DSX.md](DSX.md)）。
+
 ## stats
 
 | Procedure | 型別 | 說明 |

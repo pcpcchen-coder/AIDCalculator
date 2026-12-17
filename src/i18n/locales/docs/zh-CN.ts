@@ -3,6 +3,7 @@ export default {
   "docs.nav.toc": "目录",
   "docs.nav.aria": "章节导航",
   "docs.nav.overview": "模型概览",
+  "docs.nav.dsx": "NVIDIA DSX（v2）",
   "docs.nav.dcTypes": "四种数据中心类型",
   "docs.nav.cooling": "冷却链",
   "docs.nav.power": "配电链",

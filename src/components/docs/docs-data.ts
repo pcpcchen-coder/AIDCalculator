@@ -9,6 +9,7 @@ export interface DocSectionMeta {
 /** 章節錨點清單（scroll-spy 導覽順序） */
 export const DOC_SECTIONS: DocSectionMeta[] = [
   { id: 'overview', labelKey: 'docs.nav.overview' },
+  { id: 'dsx', labelKey: 'docs.nav.dsx' },
   { id: 'dc-types', labelKey: 'docs.nav.dcTypes' },
   { id: 'cooling', labelKey: 'docs.nav.cooling' },
   { id: 'power', labelKey: 'docs.nav.power' },

@@ -4,7 +4,7 @@
  * - 若 equipment 為空則執行完整 seed
  * 以 shared promise 保證只執行一次；失敗時重設，下次請求重試。
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "./queries/connection";
 import {
   algorithms,
@@ -15,6 +15,7 @@ import {
   vendors,
 } from "../db/schema";
 import { seedAlgorithms, seedEquipment, seedItConfigs, seedParameters } from "../db/seed-data";
+import { DSX_READY_NAMES, DSX_VENDOR_META, seedDsxEquipment, seedDsxParameters } from "../db/seed-dsx";
 import net from "node:net";
 import dns from "node:dns/promises";
 
@@ -150,14 +151,32 @@ const DDL: string[] = [
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
   )`,
+  `CREATE TABLE IF NOT EXISTS dsx_designs (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    input TEXT NOT NULL,
+    result TEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`,
 ];
 
 /** 欄位漂移防護：舊部署的 equipment 表可能缺後來新增的欄位 */
 const DRIFT_COLUMNS: { table: string; column: string; ddl: string }[] = [
   { table: "equipment", column: "engine_eligible", ddl: "ALTER TABLE equipment ADD COLUMN engine_eligible TINYINT(1) NOT NULL DEFAULT 1" },
+  { table: "equipment", column: "dsx_ready", ddl: "ALTER TABLE equipment ADD COLUMN dsx_ready TINYINT(1) NOT NULL DEFAULT 0" },
 ];
 
+/** DSX Ready 旗標回寫（依名單，冪等） */
+async function applyDsxReadyFlags() {
+  const db = getDb();
+  await db
+    .update(equipment)
+    .set({ dsxReady: true })
+    .where(inArray(equipment.name, DSX_READY_NAMES));
+}
+
 const VENDOR_META: Record<string, { country?: string; website?: string; featured?: boolean }> = {
+  ...DSX_VENDOR_META,
   "Delta Electronics": { country: "台灣", website: "https://www.deltaww.com", featured: true },
   Vertiv: { country: "美國", website: "https://www.vertiv.com" },
   "Schneider Electric": { country: "法國", website: "https://www.se.com" },
@@ -198,7 +217,7 @@ export async function seedDelta() {
   const vendorIdMap = new Map(vendorNames.map((v) => [v.name, v.id]));
 
   let inserted = 0;
-  for (const e of seedEquipment) {
+  for (const e of [...seedEquipment, ...seedDsxEquipment]) {
     if (names.has(e.name)) continue;
     if (!vendorIdMap.has(e.vendor)) {
       const meta = VENDOR_META[e.vendor] ?? {};
@@ -232,6 +251,27 @@ export async function seedDelta() {
   }
   if (inserted) console.log(`[ensureDb] 增量種子新增 ${inserted} 項設備`);
 
+  // DSX 參數增量種子（既有部署補入缺少的 key）
+  const existingParams = await db.select().from(parameters);
+  const paramKeys = new Set(existingParams.map((p) => p.key));
+  let paramInserted = 0;
+  for (const p of seedDsxParameters) {
+    if (paramKeys.has(p.key)) continue;
+    await db.insert(parameters).values({
+      key: p.key,
+      value: p.value,
+      defaultValue: p.value,
+      unit: p.unit,
+      category: p.category,
+      description: p.description,
+      isCustom: false,
+    });
+    paramInserted++;
+  }
+  if (paramInserted) console.log(`[ensureDb] 增量種子新增 ${paramInserted} 個 DSX 參數`);
+
+  await applyDsxReadyFlags();
+
   for (const patch of SEED_PATCHES) {
     await db
       .update(equipment)
@@ -250,7 +290,7 @@ async function seedIfEmpty() {
   }
   console.log("[ensureDb] 開始寫入種子資料…");
 
-  const vendorNames = [...new Set(seedEquipment.map((e) => e.vendor))];
+  const vendorNames = [...new Set([...seedEquipment, ...seedDsxEquipment].map((e) => e.vendor))];
   const vendorIdMap = new Map<string, number>();
   for (const name of vendorNames) {
     const meta = VENDOR_META[name] ?? {};
@@ -263,7 +303,7 @@ async function seedIfEmpty() {
     vendorIdMap.set(name, Number(r[0].insertId));
   }
 
-  for (const e of seedEquipment) {
+  for (const e of [...seedEquipment, ...seedDsxEquipment]) {
     await db.insert(equipment).values({
       name: e.name,
       vendorId: vendorIdMap.get(e.vendor) ?? null,
@@ -300,7 +340,7 @@ async function seedIfEmpty() {
     await db.insert(itNodeTypes).values(c.nodeTypes.map((n) => ({ ...n, configId })));
   }
 
-  for (const p of seedParameters) {
+  for (const p of [...seedParameters, ...seedDsxParameters]) {
     await db.insert(parameters).values({
       key: p.key,
       value: p.value,
@@ -326,8 +366,9 @@ async function seedIfEmpty() {
       enabled: true,
     });
   }
+  await applyDsxReadyFlags();
   console.log(
-    `[ensureDb] seed 完成：vendors=${vendorNames.length} equipment=${seedEquipment.length} itConfigs=${seedItConfigs.length} parameters=${seedParameters.length} algorithms=${seedAlgorithms.length}`,
+    `[ensureDb] seed 完成：vendors=${vendorNames.length} equipment=${seedEquipment.length + seedDsxEquipment.length} itConfigs=${seedItConfigs.length} parameters=${seedParameters.length + seedDsxParameters.length} algorithms=${seedAlgorithms.length}`,
   );
 }
 
@@ -415,7 +456,7 @@ export async function getDbStatus() {
   const counts: Record<string, number | string> = {};
   if (ensureState === "ok") {
     const db = getDb();
-    for (const t of ["vendors", "equipment", "it_configurations", "it_node_types", "parameters", "algorithms", "designs", "layouts"]) {
+    for (const t of ["vendors", "equipment", "it_configurations", "it_node_types", "parameters", "algorithms", "designs", "layouts", "dsx_designs"]) {
       try {
         const r = await db.execute(sql.raw(`SELECT COUNT(*) n FROM \`${t}\``));
         counts[t] = Number((r[0] as unknown as { n: number }[])[0]?.n ?? 0);

@@ -6,7 +6,7 @@ export default {
   "nav.algorithms": "算法管理",
   "nav.docs": "模型說明",
   "nav.layout": "配置圖工作室",
-  "nav.subtitle": "資料中心配置產生平台",
+  "nav.subtitle": "NVIDIA DSX AI 工廠配置平台",
   "nav.paper": "論文 arXiv:2604.09616",
   "nav.menu.open": "開啟導航選單",
   "nav.menu.close": "關閉導航選單",

@@ -113,3 +113,29 @@ docs/                # 操作說明書 md 三語版等
 - 公開站：https://uabau7xuvq62m.kimi.site
 - 論文：https://arxiv.org/abs/2604.09616 ｜ 原 REPO：https://github.com/WedanEmmanuel/DCGen
 - Kimi 發佈機制說明：https://www.kimi.com/zh-cn/help/websites/websites-overview
+
+---
+
+# v2.0 交接補充（2026-12-17，NVIDIA DSX 改版）
+
+## 新增了什麼
+
+- **DSX 產生器 `/dsx`**（v2 主頁面）：`src/pages/Dsx.tsx` + `src/components/dsx/{DsxForm,DsxResults,DsxSavedDesigns}.tsx`
+- **DSX 引擎** `api/engine/dsx.ts`（computeDsxIt/Cooling/Power/Flex + 12 項合規檢查）；共享型別 `contracts/dsx.ts`
+- **tRPC** `api/routers/dsx.ts`（dsx.platforms/run/saveDesign/listDesigns/deleteDesign/readyEquipment）
+- **DB**：`equipment.dsx_ready` 欄位（ensureDb 漂移防護自動補）；新表 `dsx_designs`；種子 `db/seed-dsx.ts`（DSX Ready 設備 10 筆＋`dsx_*` 參數 10 個）
+- **i18n**：新增 `src/i18n/locales/dsx/*` 群組；core/home/docs 補鍵
+- **文件**：README 重寫、`docs/DSX.md`（架構對應＋公式＋來源）、CHANGELOG v2.0、API.md 補 dsx 端點
+- 版號 `src/lib/version.ts` → v2.0；Navbar 新增 DSX 項目（Zap 圖示）；品牌改 AIDCalculator
+
+## 驗證狀態
+
+- `npm run check` ✅、`npm run build` ✅
+- 冒煙：`/api/health` ensureState=ok（equipment=137、parameters=24、dsx_designs 建表）；`dsx.run` 4032 GPU VR Max-Q → IT 10.96MW / PUE 1.109 / 800VDC e2e 93.1% / 合規 10 pass+2 info ✅
+- 平台 DB 連線已恢復（v1.5 時期的 TiDB 故障已排除，本次種子與漂移防護皆成功）
+
+## 待辦／已知限制
+
+- DSX 設備部分規格標示「規劃參考值」（800 VDC 整流櫃、Trane 乾冷卻器容量），以原廠最新公告為準
+- DSX Sim/Air/OS/Exchange 為軟體層要求，站內以合規指引呈現，未做實際 Omniverse/AsyncAPI 整合
+- tokens/MW 為相對指標（GB300=1.0、VR=2.5），非絕對吞吐

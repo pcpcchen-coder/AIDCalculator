@@ -3,6 +3,7 @@ import Footer from '@/components/Footer';
 import DocsHero from '@/components/docs/DocsHero';
 import SectionNav from '@/components/docs/SectionNav';
 import OverviewSection from '@/components/docs/OverviewSection';
+import DsxSection from '@/components/docs/DsxSection';
 import DcTypesSection from '@/components/docs/DcTypesSection';
 import CoolingSection from '@/components/docs/CoolingSection';
 import PowerSection from '@/components/docs/PowerSection';
@@ -74,6 +75,7 @@ export default function Docs() {
           {/* 右側內容 max-w 760px，章節間 64px */}
           <div className="flex w-full max-w-[760px] flex-col gap-16">
             <OverviewSection />
+            <DsxSection />
             <DcTypesSection />
             <CoolingSection />
             <PowerSection />

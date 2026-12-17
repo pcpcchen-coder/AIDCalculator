@@ -1,58 +1,64 @@
-# DCGen Web — AI 資料中心配置產生平台（AIDCalculator）
+# AIDCalculator — NVIDIA DSX AI Factory 配置產生平台（v2.0）
 
-基於 **DCGen 1.1 技術報告**（arXiv:2604.09616，UChicago / Argonne）與開源實作 [WedanEmmanuel/DCGen](https://github.com/WedanEmmanuel/DCGen) 打造的**全端資料庫網站**。使用者可產生資料中心配置（IT＋冷卻＋配電）、線上管理設備型錄資料庫、調整/新增全域參數、管理/新增算法，並儲存與比較 what-if 情境。
+以 **NVIDIA DSX 架構**為主軸的 AI 工廠（AI Factory）配置產生平台。輸入規模目標（GPU 數／IT MW／POD 數），即產生符合 DSX 要求的完整配置：NVL72 IT 平台、MaxLPS 動態功率、800 VDC 供電鏈、閉環液冷＋乾冷卻器（近零水耗）、DSX POD 模組化部署、DSX Flex 電網互動（BESS＋可削減負載），並輸出 **12 項 DSX 合規檢查清單**。
 
-> 全站 UI 為繁體中文。設備型錄採用**市售產品官方規格**（含**台達電子 InfraSuite** 系列 20 項），逐筆附來源 URL。
+v2 保留 v1 的 **DCGen 傳統模式**（arXiv:2604.09616 式 1–19）作為對照基準。全站 UI 為繁體中文／简体中文／English 三語。
+
+## DSX 支柱對應
+
+| NVIDIA DSX 要求 | 本平台實作 |
+|---|---|
+| **DSX Reference Design** | IT 平台世代：GB300 NVL72（132/142 kW Max-Q/P）、Vera Rubin NVL72（190/230 kW）；規模檢核 100 MW–數 GW |
+| **DSX MaxLPS** | Max-Q／Max-P 功率模式、0–40% 動態功率餘裕（同電力增佈 GPU）、tokens/MW 指標 |
+| **DSX Flex** | BESS 容量規劃（DoD/效率）、可削減負載比例、電網事件模擬（降載深度×時長→BESS 續航→token 損失） |
+| **NVIDIA 800 VDC** | 415 VAC vs 800 VDC 供電鏈（級聯效率、端到端損耗、45% 銅用量節省） |
+| **DSX 冷卻（Reference Design）** | 100% 液冷、45°C 供液、閉環乾冷卻器（近零水耗）、依環境溫度判定 trim 補冷、每日節水量（對照冷卻水塔基準；NVIDIA：2 GW 省 5,400 萬升/日） |
+| **DSX POD** | 部署模式：傳統自建／混合／DSX POD（504 GPU/pod 整數化、現場約 14 天部署） |
+| **DSX Ready** | 設備型錄標記 DSX Ready 資格（Vertiv CoolChip 2300、LG 2.6 MW CDU、LiquidStack GigaModular 14 MW、Hitachi/LGES/Tesla BESS 等） |
+| **DSX Sim / Air / OS / Exchange** | 合規檢查清單項目＋文件指引（docs/DSX.md） |
 
 ## 功能總覽
 
 | 頁面 | 路由 | 功能 |
 |---|---|---|
-| 總覽 | `/` | 平台簡介、型錄即時統計（設備/廠商/台達焦點）、四種 DC 類型、最近情境 |
-| 配置產生器 | `/generator` | 表單（類型/規模/年份/散熱/冗餘 N+1~2N~xN-y/安全餘裕）→ tRPC 演算 → 結果儀表板（指標卡、堆疊圖、冷卻/配電 BOM、Gray space、參數快照）；情境儲存、重開、2–3 情境並排比較、JSON/CSV 匯出 |
-| 資料庫管理 | `/catalog` | 8 類非 IT 設備型錄（96 筆種子）與 IT 參考/標準配置（31 筆）之瀏覽/篩選/新增/編輯/刪除；「僅看台達」篩選、來源外鏈、匯出 |
-| 參數管理 | `/parameters` | 14 個全域模型參數行內調整、一鍵還原預設、新增自訂參數（`custom_`）、變更紀錄（audit log） |
-| 算法管理 | `/algorithms` | 論文式 1–19 內建算法註冊表（公式展示、參數綁定調整、啟用開關）、自訂算法新增（公式即時語法檢查）、試算面板、複製內建為自訂 |
-| 模型說明 | `/docs` | DCGen 方法論、冷卻鏈/配電鏈 SVG 動畫、冗餘互動計算器、資料來源聲明、BibTeX 引用 |
+| 總覽 | `/` | 平台簡介、型錄統計、DSX v2 入口 |
+| **DSX 產生器（v2）** | `/dsx` | DSX 表單 → KPI 卡（設施 MW/PUE/WUE/tokens-per-MW/節水量/BESS/銅節省）、IT 配置、供電鏈級聯圖、冷卻 BOM（DSX Ready 標記）、Flex 模擬、12 項合規清單；情境儲存/載入/刪除、JSON 匯出 |
+| 配置產生器（傳統模式） | `/generator` | DCGen 式 1–19：IT＋冷卻＋配電 BOM、情境比較、JSON/CSV 匯出 |
+| 資料庫管理 | `/catalog` | 設備型錄 CRUD（137+ 筆，含 DSX Ready 設備）、台達焦點、來源外鏈 |
+| 參數管理 | `/parameters` | 全域參數行內調整（含 10 個 `dsx_*` 參數）、稽核紀錄 |
+| 算法管理 | `/algorithms` | 內建算法註冊表＋自訂公式（安全求值器） |
+| 模型說明 | `/docs` | DCGen 方法論＋NVIDIA DSX 架構章節、資料來源聲明 |
+| 配置圖工作室 | `/layout` | 拖放版面、2D/3D 配置圖 |
 
 ## 技術棧
 
-- **前端**：React 19 + TypeScript + Vite 7 + Tailwind CSS 3.4 + shadcn/ui + Recharts + Framer Motion + GSAP + Lenis + Three.js（首頁 Hero）
-- **後端**：Hono + tRPC 11 + Drizzle ORM + MySQL（啟動時自動建表＋種子，`api/ensureDb.ts`）
-- **演算引擎**：`api/engine/dcgen.ts` 忠實移植 DCGen 式 1–19（IT 模型、LPT pod 裝箱、N+r / xN-y 冗餘設備計數、Gray space）；`api/engine/expr.ts` 安全公式求值器（自訂算法用）
+- **前端**：React 19 + TypeScript + Vite 7 + Tailwind CSS 3.4 + shadcn/ui + Framer Motion + Recharts + Three.js
+- **後端**：Hono + tRPC 11 + Drizzle ORM + MySQL（啟動時自動建表＋種子，`api/ensureDb.ts`，含欄位漂移防護與增量種子）
+- **DSX 引擎**：`api/engine/dsx.ts`（IT/冷卻/供電/Flex/合規）；共享型別 `contracts/dsx.ts`
+- **DCGen 引擎（傳統模式）**：`api/engine/dcgen.ts`
 
 ## 快速開始
 
 ```bash
 npm install
-# 設定 .env（DATABASE_URL、APP_ID、APP_SECRET；見 .env.example）
-npm run db:push        # 或使用內建 ensureDb（伺服器啟動自動建表+種子）
-npm run dev            # http://localhost:3000
-npm run build && npm start   # 正式模式
+cp .env.example .env   # 填入 DATABASE_URL、APP_ID、APP_SECRET
+npm run dev            # http://localhost:3000（首次啟動自動建表＋種子）
 ```
 
-首次啟動會自動建立 8 張表並寫入種子資料：23 家廠商、96 項設備、31 個 IT 配置、14 個參數、15 條內建算法（冪等，重複啟動不會重複寫入）。
+正式建置：`npm run build && npm start`。
 
 ## 文件
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 系統架構與資料模型
-- [docs/MODEL.md](docs/MODEL.md) — DCGen 模型與方程式對照（式 1–19）
-- [docs/API.md](docs/API.md) — tRPC API 端點
-- [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) — 設備型錄資料來源（含台達電子）
-- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — 部署說明（Kimi / 自架）
-- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 驗證方法與結果（36/36、20/20）
+| 文件 | 說明 |
+|---|---|
+| [docs/DSX.md](docs/DSX.md) | **v2 核心**：DSX 架構對應、引擎公式、KPI 定義、資料來源 |
+| [docs/MODEL.md](docs/MODEL.md) | DCGen 式 1–19 數學模型（傳統模式） |
+| [docs/API.md](docs/API.md) | tRPC API（含 `dsx.*` 端點） |
+| [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) | 設備型錄來源 |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | 部署與環境變數 |
+| [docs/USER_MANUAL.md](docs/USER_MANUAL.md) | 操作說明書 |
+| [CHANGELOG.md](CHANGELOG.md) | 版本紀錄 |
 
-## 引用
+## 資料來源聲明
 
-```bibtex
-@article{gnibga2026dcgen,
-  title={DCGen 1.1 Technical Report: Generating Datacenter Configurations (including IT, Power, Cooling)},
-  author={Gnibga, Wedan Emmanuel and Chien, Andrew A},
-  journal={arXiv preprint arXiv:2604.09616},
-  year={2026}
-}
-```
-
-## 聲明
-
-設備規格取自各廠商官方型錄與公開資料（見 docs/DATA_SOURCES.md），僅供研究用途；數值以原廠最新公告為準。本平台為研究原型，不隸屬 DCGen 官方或任何設備廠商。
+DSX 相關數值取自 NVIDIA 官方（nvidia.com/dsx、docs.nvidia.com/dsx、NVIDIA Newsroom 2026-10）與 DSX Ready 設備原廠公開規格（Vertiv datasheet SL-80607、Trane/LiquidStack、Hitachi Energy、LG、Tesla）；平台僅供研究與規劃演示，正式設計請以原廠最新文件為準。

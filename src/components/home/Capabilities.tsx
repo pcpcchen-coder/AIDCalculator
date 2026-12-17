@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { motion } from 'framer-motion';
-import { Cpu, Database, SlidersHorizontal, FunctionSquare, ArrowRight } from 'lucide-react';
+import { Cpu, Database, SlidersHorizontal, FunctionSquare, ArrowRight, Zap } from 'lucide-react';
 import SectionHeading from '@/components/home/SectionHeading';
 import { useI18n } from '@/i18n';
 
@@ -9,10 +9,18 @@ export default function Capabilities() {
 
   const cards = [
     {
+      icon: Zap,
+      title: t('home.capabilities.dsx.title'),
+      desc: t('home.capabilities.dsx.desc'),
+      link: { to: '/dsx', label: t('home.capabilities.dsx.link') },
+      featured: true,
+    },
+    {
       icon: Cpu,
       title: t('home.capabilities.generator.title'),
       desc: t('home.capabilities.generator.desc'),
       link: { to: '/generator', label: t('home.capabilities.generator.link') },
+      featured: false,
     },
     {
       icon: Database,
@@ -53,7 +61,14 @@ export default function Capabilities() {
             <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-bg-3">
               <card.icon className="h-5 w-5 text-text-1 transition-all duration-200 group-hover:rotate-[8deg] group-hover:text-accent" />
             </div>
-            <h3 className="mt-4 text-base font-medium text-text-0">{card.title}</h3>
+            <h3 className="mt-4 flex items-center gap-2 text-base font-medium text-text-0">
+              {card.title}
+              {'featured' in card && card.featured && (
+                <span className="rounded-full border border-accent/40 bg-accent/10 px-2 py-0.5 font-mono text-[10px] font-bold text-accent">
+                  NEW v2
+                </span>
+              )}
+            </h3>
             <p className="mt-2 text-sm leading-relaxed text-text-1">{card.desc}</p>
             <Link
               to={card.link.to}

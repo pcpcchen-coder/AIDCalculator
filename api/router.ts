@@ -9,6 +9,7 @@ import {
   parameterRouter,
   statsRouter,
 } from "./routers/dcgen";
+import { dsxRouter } from "./routers/dsx";
 
 export const appRouter = createRouter({
   ping: publicQuery.query(() => ({ ok: true, ts: Date.now() })),
@@ -20,6 +21,7 @@ export const appRouter = createRouter({
   designs: designRouter,
   layouts: layoutRouter,
   stats: statsRouter,
+  dsx: dsxRouter,
 });
 
 export type AppRouter = typeof appRouter;

@@ -12,6 +12,7 @@ import {
   X,
   ExternalLink,
   Map,
+  Zap,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/i18n';
@@ -20,6 +21,7 @@ import { RELEASE_LABEL, RELEASE_DATE, RELEASE_NOTE } from '@/lib/version';
 
 const NAV_ITEMS = [
   { to: '/', key: 'nav.dashboard', icon: LayoutDashboard, end: true },
+  { to: '/dsx', key: 'nav.dsx', icon: Zap },
   { to: '/generator', key: 'nav.generator', icon: Cpu },
   { to: '/layout', key: 'nav.layout', icon: Map },
   { to: '/catalog', key: 'nav.catalog', icon: Database },
@@ -35,7 +37,7 @@ function LogoBlock() {
       <img src="/logo.svg" alt="DCGen Web Logo" className="h-10 w-10" />
       <div className="leading-tight">
         <div className="font-display text-lg font-bold tracking-tight text-text-0">
-          DCGen <span className="text-accent">Web</span>
+          AID<span className="text-accent">Calculator</span>
         </div>
         <div className="text-xs text-text-2">{t('nav.subtitle')}</div>
       </div>
@@ -113,8 +115,8 @@ function SidebarFooter() {
   return (
     <div className="mt-auto flex flex-col gap-3 border-t border-line px-5 py-4">
       <LangSwitcher />
-      <span className="inline-flex w-fit items-center rounded-full border border-line bg-bg-2 px-2.5 py-1 font-mono text-xs text-text-1">
-        DCGen 1.1 · Web
+      <span className="inline-flex w-fit items-center rounded-full border border-accent/40 bg-accent/10 px-2.5 py-1 font-mono text-xs font-bold text-accent">
+        NVIDIA DSX · v2
       </span>
       <span
         className="font-mono text-[10px] text-text-2/70"
@@ -167,7 +169,7 @@ export default function Navbar() {
         <Link to="/" className="flex items-center gap-2.5">
           <img src="/logo.svg" alt="DCGen Web Logo" className="h-8 w-8" />
           <span className="font-display text-base font-bold text-text-0">
-            DCGen <span className="text-accent">Web</span>
+            AID<span className="text-accent">Calculator</span>
           </span>
         </Link>
         <button

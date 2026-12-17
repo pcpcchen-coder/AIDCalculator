@@ -107,4 +107,9 @@ export default {
   "home.workflow.step2.desc": "DCGen 式 1–19 即時運算，套用目前全域參數與型錄",
   "home.workflow.step3.title": "取得 BOM",
   "home.workflow.step3.desc": "空間／功率指標卡＋冷卻配電設備清單，可存檔、比較、匯出",
+
+  "home.capabilities.dsx.title": "DSX AI Factory 產生器（v2）",
+  "home.capabilities.dsx.desc":
+    "以 NVIDIA DSX 架構產生 AI 工廠：NVL72 平台、MaxLPS 動態功率、800 VDC、閉環乾冷卻、DSX POD 與 Flex 電網互動，附合規檢查清單。",
+  "home.capabilities.dsx.link": "前往 DSX 產生器",
 } satisfies Record<string, string>;

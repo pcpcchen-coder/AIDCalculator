@@ -2,6 +2,7 @@ import { Routes, Route } from 'react-router';
 import { Toaster } from 'sonner';
 import Layout from '@/components/Layout';
 import Home from '@/pages/Home';
+import Dsx from '@/pages/Dsx';
 import Generator from '@/pages/Generator';
 import LayoutStudio from '@/pages/LayoutStudio';
 import Catalog from '@/pages/Catalog';
@@ -14,6 +15,7 @@ export default function App() {
     <Layout>
       <Routes>
         <Route path="/" element={<Home />} />
+        <Route path="/dsx" element={<Dsx />} />
         <Route path="/generator" element={<Generator />} />
         <Route path="/layout" element={<LayoutStudio />} />
         <Route path="/catalog" element={<Catalog />} />

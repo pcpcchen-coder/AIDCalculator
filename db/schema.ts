@@ -39,6 +39,8 @@ export const equipment = mysqlTable("equipment", {
   notes: text("notes"),
   isCustom: boolean("is_custom").notNull().default(false),
   engineEligible: boolean("engine_eligible").notNull().default(true),
+  /** DSX Ready 資格（符合 NVIDIA DSX 對應類別要求之合格設備） */
+  dsxReady: boolean("dsx_ready").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
 });
@@ -132,4 +134,13 @@ export const layouts = mysqlTable("layouts", {
   layout: text("layout").notNull(), // LayoutDoc JSON
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
+});
+
+/** DSX AI Factory 已儲存情境（v2） */
+export const dsxDesigns = mysqlTable("dsx_designs", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  input: text("input").notNull(), // JSON DsxGenerateInput
+  result: text("result").notNull(), // JSON DsxGenerateResult
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });

@@ -133,7 +133,7 @@ export default function Hero() {
             transition={{ duration: 0.45, ease: 'easeOut', delay: 0.95 }}
           >
             <Link
-              to="/generator"
+              to="/dsx"
               className="group inline-flex items-center gap-2 rounded-lg bg-accent px-6 py-3 text-sm font-medium text-bg-0 shadow-glow transition-all duration-200 hover:scale-[1.02] hover:shadow-glow-strong active:scale-[0.97]"
             >
               {t('home.cta.start')}
